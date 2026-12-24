@@ -89,6 +89,12 @@ The Mac profile affects only Option+A/O/U handling. With the matching U.S. or Eu
 
 If Option+A produces `üa`, the keyboard's U.S. profile is being used with EurKEY on the computer. Switch the keyboard to EurKEY, or select U.S. on the computer. If U.S. produces `å`/`ø`, switch the keyboard to its U.S. profile. Other input layouts and remote/raw-key applications can interpret these chords differently.
 
+## Do not assign Reset
+
+VIA's **Special** category contains a **Reset** key (QMK `QK_BOOT`, keycode `0x7C00`). It does not restart the keyboard or clear its settings. On this port, pressing it **erases the boot marker** and enters the bootloader, the same as holding Esc while connecting. Reconnecting does not cancel this: the keyboard cannot type again until a flash succeeds. Do not assign this key or enter `0x7C00` under **Any**.
+
+If you pressed it, follow [the steps in the recovery guide](install.md#after-pressing-vias-reset-key).
+
 ## VIA custom keys and saved settings
 
 VIA's **Custom** category provides:

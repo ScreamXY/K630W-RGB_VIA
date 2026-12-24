@@ -34,6 +34,8 @@ In Mac mode, Fn+−/= controls volume. The complete media row, lighting shortcut
 4. In **Configure**, authorize **K630W-RGB VS11K28A (experimental)**.
 5. Select a layer and key, then assign its action. Changes apply immediately and save on the keyboard after a short delay.
 
+**Do not assign VIA's Reset key** (**Special → Reset**, keycode `0x7C00`). Pressing it erases the boot marker, and the keyboard stops typing until you flash it again. See [the keymap guide](docs/keymap.md#do-not-assign-reset).
+
 VIA's layer buttons choose which layer to **edit**. Use Fn+O to switch the active Windows/Mac mode. The definition is loaded locally; this keyboard is not automatically recognized by VIA's public definition repository. Reauthorize after reconnecting if necessary.
 
 Use **Save + Load → Save** to keep your own layout export. A layout export differs from the Design definition. Export before flashing: installing firmware resets VIA settings. Do not load older three- or four-layer exports into this five-layer firmware.

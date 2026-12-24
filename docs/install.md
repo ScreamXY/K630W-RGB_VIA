@@ -118,6 +118,12 @@ Restoration retains the saved stock profiles contained in your original app back
 
 If the device no longer enumerates even as a bootloader, USB-only recovery is not established by this project. Report the hardware revision and sanitized diagnostics; do not try firmware for another controller.
 
+### After pressing VIA's Reset key
+
+[This key](keymap.md#do-not-assign-reset) erases the boot marker, so the keyboard is already in the bootloader. You need a second keyboard, your registered backup and a [build without errors](#1-build-before-entering-update-mode). If the build is missing, make it first; this does not need the K630. Then continue at step 3 of [Future updates from QMK](#5-future-updates-from-qmk).
+
+A VIA layout export saved while Reset was assigned still contains it. If you load such an export after the flash, replace the key before you type on that layer.
+
 ## Troubleshooting
 
 - **Docker application open but engine unavailable:** wait until `docker info` succeeds before building.
