@@ -75,7 +75,9 @@ Track control is available in Mac mode on Fn+7/8/9. Windows mode has no Fn short
 
 Win lock blocks the Windows keys until Fn+Win is pressed again. It is not saved, has no indicator LED, and is ignored in Mac mode, so Command keeps working after Fn+O. In Mac mode, Fn+Win remains Option.
 
-Hold Shift to step a lighting setting backwards. Brightness and speed stop at their limits; effect and hue wrap around. The initial LED intensity is reduced from the upstream default; actual current draw has not been measured. Indicator LEDs are not enabled. There is no VIA lighting settings panel.
+Win lock and the Fn shortcuts on M, comma, Right Alt and Space have only been checked offline, not on a keyboard. See [the validation record](validation.md#outstanding-hardware-checks).
+
+Hold Shift to step a lighting setting backwards. Saturation, brightness and speed stop at their limits; effect and hue wrap around. The initial LED intensity is reduced from the upstream default; actual current draw has not been measured. Indicator LEDs are not enabled. There is no VIA lighting settings panel.
 
 ## U.S. and EurKEY profiles
 

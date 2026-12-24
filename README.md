@@ -69,7 +69,7 @@ Follow [installation and recovery](docs/install.md) to identify your device, mak
 
 The v0.4.0 implementation has been physically checked for typing, RGB, Fn arrows, VIA remapping and persistence, Windows/Mac switching, Hyper, media/F-key access, and both umlaut profiles after reconnecting. [The validation record](docs/validation.md) separates these checks from the new public build and host-tool checks.
 
-Limitations of this 8051 port include no VIA lighting panel, mouse keys, tap-hold or one-shot actions. Lighting is controlled through Fn shortcuts or VIA custom keycodes. Macro storage is available, but playback has not been physically verified. A full physical key sweep, suspend/wake, current draw, and stock restoration remain unverified. Do not assume compatibility with another K630 revision.
+Limitations of this 8051 port include no VIA lighting panel, mouse keys, tap-hold or one-shot actions. Lighting is controlled through Fn shortcuts or VIA custom keycodes. Macro storage is available, but playback has not been physically verified. A full physical key sweep, suspend/wake, current draw, and stock restoration remain unverified. Win lock and the keycap-legend lighting shortcuts were added after these physical checks and have [only been checked offline](docs/validation.md#outstanding-hardware-checks). Do not assume compatibility with another K630 revision.
 
 ## Repository guide
 
