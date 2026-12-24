@@ -24,7 +24,7 @@ To rebuild the native helpers without another firmware compile, after a successf
 python3 tools/build_firmware.py --package-only
 ```
 
-This updates the local manifest and does not access USB. For a completely fresh build, preserve your backups and move the disposable `build/` directory aside before running the builder. Never store your only recovery copy inside `build/`.
+This updates the local manifest and does not access USB. It does not run the Python tests; run the full suite below yourself, and do not flash if it fails. For a completely fresh build, preserve your backups and move the disposable `build/` directory aside before running the builder. Never store your only recovery copy inside `build/`.
 
 ## Tests
 
@@ -36,6 +36,19 @@ build/evision_backup_macos --self-test
 ```
 
 The suite checks the linked image, matrix/VIA coordinates, OS switching, both umlaut profiles, modifier restoration, release behavior, layer access, Esc stub, image bounds, flash packet payloads, checksum failures and reset/re-enumeration behavior. Public tests use simulated USB transactions and never send keyboard commands.
+
+Without a build, the full suite fails because `build/manifest.json` is missing. These checks need only Python 3 and clang:
+
+```sh
+PYTHONPATH=tools python3 - <<'PY'
+import unittest, test_port
+test_port.PortChecks.setUpClass = lambda: None  # skips loading the bundle
+unittest.main(None, argv='''checks -v -k handler -k keymaps_preserve -k unknown_stock -k local_record
+    -k manifest_rejects -k location_parser test_port test_recovery'''.split())
+PY
+```
+
+They do not check the firmware image, so they do not replace the full suite before a flash.
 
 The stock-ROM test is optional because proprietary stock firmware is not distributed. Run it against your own verified full backup:
 
@@ -63,6 +76,9 @@ Its EurKEY input-source ID is `org.unknown.keylayout.EurKEYv12`. A different Eur
 | `k630_vs11k28a.c`               | Board initialization, key-handler chain, lighting and suspend hooks |
 | `keymaps/via/config.h`          | Five-layer storage version and firmware version                     |
 | `patches/k630-8051.patch`       | Esc row selection, K630 ID recognition, reset-error verification    |
+| `tools/build_firmware.py`       | Pinned source, Docker build, packaging, manifest and offline tests  |
+| `tools/list_usb_macos.c`        | Lists candidate USB IDs and locations; opens no device              |
+| `tools/device_location.h`       | Strict `K630_USB_LOCATION` parsing; no default port                 |
 | `tools/prepare_backup.py`       | Offline compatibility and local recovery-record validation          |
 | `tools/flash_macos.py`          | Manifest/backup checks and bound-port upstream flash transaction    |
 | `tools/k630_hid_macos.c`        | Narrow native HID transport                                         |
@@ -87,5 +103,9 @@ Read-only 32-byte diagnostic requests use VIA `id_custom_get_value`:
 `CH555_EEPROM_LAYOUT=0x6303` identifies the five-layer storage layout. Changing layer count shifts the macro region; bump the layout identifier and document reset/migration behavior. Keymap exports and the active OS/profile are separate. Version 0.4 adds Fn+I without changing the five-layer storage geometry.
 
 ## Before proposing firmware changes
+
+- Both copies of the VIA definition must be the same: `via/k630-vs11k28a.json` and `port/keyboards/redragon/k630_vs11k28a/keymaps/via/redragon_k630_vs11k28a_via.json`.
+- After a change in `keymaps/default/keymap.c`, update the tables in [keymap.md](keymap.md) and the README, and the keymap test in `tools/test_port.py`. The VIA keymap includes this file.
+- The lighting, Win lock and flash code comes from the pinned upstream source. After a build, it is in `build/qmk-8051`.
 
 Keep the Esc recovery stub and flash bounds intact. Build and run offline checks, then list hardware checks separately with exact candidate hashes in your private validation record. Do not label an unflashed rebuild as hardware tested. See [CONTRIBUTING.md](../CONTRIBUTING.md) for reporting and publication expectations.
