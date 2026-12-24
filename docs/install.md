@@ -14,6 +14,8 @@ python3 tools/build_firmware.py
 
 This fetches the pinned source and LUFA revision, builds the Docker compiler image if missing, compiles the firmware, builds native tools, and runs offline checks. It makes no USB requests. Apple Silicon builds use `linux/amd64` for the upstream SDCC toolchain. Outputs and the build log are in ignored `build/`.
 
+Continue only if the last line is `Candidate packaged and checked. Nothing flashed.` **After any build or test error, do not flash**, even if `build/` looks complete. The script packages the firmware before it runs the tests, and a failed build can leave an older bundle in place. `flash_macos.py` checks the file hashes, but it cannot detect that a build or test failed.
+
 The offline suite normally skips the private stock-ROM comparison until you supply your own backup. Build success does not establish hardware compatibility.
 
 ## 2. Identify the USB location
@@ -31,6 +33,8 @@ Set `K630_USB_LOCATION` to the location shown for your keyboard. Replace the pla
 ```sh
 export K630_USB_LOCATION='<your USB location, starting with 0x>'
 ```
+
+The variable exists only in this terminal window. Set it again if you open a new one.
 
 Use the same physical USB port/hub for backup and flashing. Location binding distinguishes ports, not individual serial numbers: do not substitute another keyboard at that location.
 
@@ -61,7 +65,7 @@ python3 tools/prepare_backup.py backups/stock-full64k.bin \
   --location "$K630_USB_LOCATION" --confirm-controller VS11K28A
 ```
 
-This offline operation checks the bootloader fingerprint, all 61 ROM matrix positions, boot marker and app vectors. It extracts the untouched recovery app to `backups/stock-app.bin` and writes `backups/recovery.json` with local paths, hashes and USB location. Both remain private and ignored by Git. Copy the entire backup folder to durable storage before proceeding. The record uses absolute local paths; if you later move the backups, update `full_path` and `app_path` to their new locations without changing the hashes.
+This offline operation checks the bootloader fingerprint, all 61 ROM matrix positions, boot marker and app vectors. It extracts the untouched recovery app to `backups/stock-app.bin` and writes `backups/recovery.json` with local paths, hashes and USB location. Both remain private and ignored by Git. Copy the entire backup folder to durable storage before proceeding. This is your last chance: after QMK is flashed, a lost stock backup cannot be made again. Git ignores `backups/`, so deleting this folder or running `git clean -x` also deletes the backup. The record uses absolute local paths; if you later move the backups, update `full_path` and `app_path` to their new locations without changing the hashes.
 
 For the optional real-ROM test:
 
@@ -81,6 +85,8 @@ python3 tools/flash_macos.py install
 ```
 
 `install` without `--send` is a dry run. It checks bundle hashes, the verified local recovery record, application bounds and the correct Esc recovery stub before any destructive command is reachable. It can still open the HID interface; it does not send flash or bootloader-entry commands.
+
+On stock firmware, the dry run also prints `bootloader NOT present`, with a hint from the upstream tool to run `enter`, press Fn+Esc or hold Esc. This message is expected. Do not follow the hint: `install --send` enters the bootloader itself, and Fn+Esc only sends Grave in this port. Do not run `build/evision_flash.py` directly. That skips the backup, recovery-row and USB location checks in `flash_macos.py`.
 
 For the first installation from stock, the following command deliberately enters the bootloader and flashes:
 
@@ -112,7 +118,7 @@ python3 tools/flash_macos.py restore
 python3 tools/flash_macos.py restore --send
 ```
 
-The first command is a dry run. For restoration while QMK is running, use the physical Esc sequence first. The tool refuses to restore while stock is already running. It validates the registered backup before accepting it as a known recovery image and writes the app slice, not bootloader code. Expected stock identity is `320f:5000`.
+The first command is a dry run. `restore` also checks the complete `build/` bundle and stops if it is missing or changed. For restoration while QMK is running, use the physical Esc sequence first. The tool refuses to restore while stock is already running. It validates the registered backup before accepting it as a known recovery image and writes the app slice, not bootloader code. Expected stock identity is `320f:5000`.
 
 Restoration retains the saved stock profiles contained in your original app backup. It does not overwrite the lighting data region outside that app slice. A full factory-state restoration is not claimed, and physical stock restoration remains untested.
 
@@ -127,8 +133,9 @@ A VIA layout export saved while Reset was assigned still contains it. If you loa
 ## Troubleshooting
 
 - **Docker application open but engine unavailable:** wait until `docker info` succeeds before building.
+- **`git rev-parse HEAD` fails when you build again:** the first source download was probably interrupted. Move `build/qmk-8051` aside and run the builder again.
 - **HID permission/open error:** check Input Monitoring for the application running the tools, reconnect normally, and retry status. Do not use `sudo` as a substitute for macOS privacy permission.
-- **USB location changed:** enumerate again. After verifying the same physical keyboard and its preserved backup, update only `usb_location` in your local `backups/recovery.json`. Do not weaken the hash or hardware checks.
+- **USB location changed:** enumerate again. After verifying the same physical keyboard and its preserved backup, update only `usb_location` in your local `backups/recovery.json`. If `K630_USB_LOCATION` is set, set it to the same new value, because it has priority over the file. Do not weaken the hash or hardware checks.
 - **VIA cannot see the device:** confirm QMK identity `5244:0630`, use Chrome with WebHID, load the V3 definition, then authorize again. Embedded Electron browsers may hide VIA's WebHID controls.
 - **Umlauts are wrong:** match the Mac input source and saved keyboard profile; see [keymap troubleshooting](keymap.md#us-and-eurkey-profiles).
 - **Probe/status reads:** `K630_USB_LOCATION` is required for `build/via_probe_macos`; the Python flasher can read the location from `backups/recovery.json`.
