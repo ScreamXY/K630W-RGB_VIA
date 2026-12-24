@@ -20,16 +20,30 @@ COMMIT = "c0d819da636af990611e874d2342f3b56e480455"
 UPSTREAM = "https://github.com/mdmower/qmk-8051.git"
 KEYBOARD = "redragon/k630_vs11k28a"
 LUFA_COMMIT = "549b97320d515bfca2f95c145a67bd13be968faa"
+IMAGE = "redragon_k630_vs11k28a_via.bin"
 
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
+def write_manifest(manifest):
+    """Replace the manifest in one step. An interrupted write must not leave half a file: restore needs it."""
+    temporary = ROOT / "build/manifest.json.tmp"
+    temporary.write_text(json.dumps(manifest, indent=2) + "\n")
+    temporary.replace(ROOT / "build/manifest.json")
+
+
+def mark_tested(passed):
+    """Record whether the offline tests passed. flash_macos.py installs only a tested bundle."""
+    manifest = json.loads((ROOT / "build/manifest.json").read_text())
+    write_manifest({**manifest, "tests_passed": passed})
+
+
 def package(tree):
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
-    shutil.copy2(tree / "redragon_k630_vs11k28a_via.bin", build / "k630-via-experimental.bin")
+    shutil.copy2(tree / IMAGE, build / "k630-via-experimental.bin")
     names = ["k630-via-experimental.bin", "evision_flash.py", "evision_oem_image.py"]
     for name in names[1:]:
         shutil.copy2(tree / "util" / name, build / name)
@@ -46,22 +60,15 @@ def package(tree):
         "commit": COMMIT, "lufa_commit": LUFA_COMMIT, "keyboard": KEYBOARD,
         "usb": "5244:0630", "serial_source": "runtime chip ID (upstream default)",
         "esc_recovery": "P4.1/P0.0; hold Esc while plugging in", "hardware_tested": False,
+        "tests_passed": False,
         "files": {name: hashlib.sha256((build / name).read_bytes()).hexdigest() for name in names},
     }
-    (build / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    write_manifest(manifest)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--package-only", action="store_true",
-                        help="repackage native helpers and the manifest from an existing firmware build")
-    args = parser.parse_args()
-    tree = ROOT / "build/qmk-8051"
-    if args.package_only:
-        if not (tree / "redragon_k630_vs11k28a_via.bin").exists():
-            raise SystemExit("No firmware build found; run without --package-only first.")
-        package(tree)
-        return
+def compile_firmware(tree):
+    # First step: --package-only must not find an older image after any failure below.
+    (tree / IMAGE).unlink(missing_ok=True)
     tree.mkdir(parents=True, exist_ok=True)
     if not (tree / ".git").exists():
         if any(tree.iterdir()):
@@ -90,8 +97,24 @@ def main():
     with log.open("w") as out:
         run([sys.executable, "-I", "util/ch555_build.py", KEYBOARD, "via"],
             cwd=tree, env=env, stdout=out, stderr=subprocess.STDOUT)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package-only", action="store_true",
+                        help="repackage and test an existing firmware build without compiling it again")
+    args = parser.parse_args()
+    tree = ROOT / "build/qmk-8051"
+    if args.package_only and not (tree / IMAGE).exists():
+        raise SystemExit("No firmware build found; run without --package-only first.")
+    # From here until the tests pass, no bundle in build/ can be installed, also not an older one.
+    if (ROOT / "build/manifest.json").exists():
+        mark_tested(False)
+    if not args.package_only:
+        compile_firmware(tree)
     package(tree)
     run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tools"), "-p", "test_*.py", "-v"])
+    mark_tested(True)
     print("Candidate packaged and checked. Nothing flashed.")
 
 

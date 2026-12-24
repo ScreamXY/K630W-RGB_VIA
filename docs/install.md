@@ -14,7 +14,7 @@ python3 tools/build_firmware.py
 
 This fetches the pinned source and LUFA revision, builds the Docker compiler image if missing, compiles the firmware, builds native tools, and runs offline checks. It makes no USB requests. Apple Silicon builds use `linux/amd64` for the upstream SDCC toolchain. Outputs and the build log are in ignored `build/`.
 
-Continue only if the last line is `Candidate packaged and checked. Nothing flashed.` **After any build or test error, do not flash**, even if `build/` looks complete. The script packages the firmware before it runs the tests, and a failed build can leave an older bundle in place. `flash_macos.py` checks the file hashes, but it cannot detect that a build or test failed.
+Continue only if the last line is `Candidate packaged and checked. Nothing flashed.` **After any build or test error, do not flash**, even if `build/` looks complete. The script packages the firmware before it runs the tests, and a failed build can leave an older bundle in place. `flash_macos.py install` refuses such a bundle until the script finishes without errors. It cannot detect a failure in tests that you run yourself, and `restore` only prints a warning. A bundle from before this check was added is also refused: run `python3 tools/build_firmware.py --package-only` once if your last build had no errors, or the full build if it failed or you are not sure.
 
 The offline suite normally skips the private stock-ROM comparison until you supply your own backup. Build success does not establish hardware compatibility.
 

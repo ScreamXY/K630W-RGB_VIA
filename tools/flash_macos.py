@@ -34,6 +34,8 @@ def load_upstream():
 
 
 def validate_bundle(command, require_backup=True):
+    if command == "restore" and not require_backup:
+        raise ValueError("Restoration always requires a verified backup")
     manifest = json.loads((ROOT / "build/manifest.json").read_text())
     required = {"k630-via-experimental.bin", "evision_flash.py", "evision_oem_image.py"}
     if require_backup:
@@ -44,6 +46,13 @@ def validate_bundle(command, require_backup=True):
         path = ROOT / "build" / name
         if path.parent != ROOT / "build" or sha(path) != digest:
             raise SystemExit(f"Bundle integrity failed: {name}")
+    if require_backup and manifest.get("tests_passed") is not True:
+        if command != "restore":
+            raise SystemExit("The last build or its offline tests did not finish without errors; refusing to install. "
+                             "Run tools/build_firmware.py again.")
+        # Restoring stock stays possible: it writes the registered backup, not the candidate.
+        print("WARNING: the flasher in build/ did not pass its offline tests. "
+              "Run tools/build_firmware.py again before restore --send, if you can.")
     f = load_upstream()
     stock = None
     if require_backup:
@@ -53,8 +62,6 @@ def validate_bundle(command, require_backup=True):
             raise SystemExit(f"Verified local recovery backup required: {error}") from error
         f.KNOWN[record["app_sha256"]] = "Locally verified stock recovery image"
         f.load_image(str(stock))
-    elif command == "restore":
-        raise ValueError("Restoration always requires a verified backup")
     candidate = ROOT / "build/k630-via-experimental.bin"
     _, info = f.load_image(str(candidate))
     data = candidate.read_bytes()

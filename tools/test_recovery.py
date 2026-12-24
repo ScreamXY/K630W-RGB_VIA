@@ -1,16 +1,28 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Offline checks for public tooling's recovery and device-selection guards."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import build_firmware
 import flash_macos
 import prepare_backup as recovery
+
+
+def fixture_bundle(root, *extra):
+    """Write a made-up bundle to root/build and return its manifest entries."""
+    names = ("k630-via-experimental.bin", "evision_flash.py", "evision_oem_image.py", *extra)
+    (root / "build").mkdir()
+    for name in names:
+        (root / "build" / name).write_bytes(b"fixture")
+    return {name: recovery.digest(b"fixture") for name in names}
 
 
 class RecoveryChecks(unittest.TestCase):
@@ -58,20 +70,86 @@ class RecoveryChecks(unittest.TestCase):
     def test_manifest_rejects_missing_files_paths_and_changed_content(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            build = root / "build"
-            build.mkdir()
-            names = ("k630-via-experimental.bin", "evision_flash.py", "evision_oem_image.py")
-            for name in names:
-                (build / name).write_bytes(b"fixture")
-            files = {name: recovery.digest(b"fixture") for name in names}
+            files = fixture_bundle(root)
             invalid = [{}, {**files, "../outside.py": recovery.digest(b"fixture")},
                        {**files, "evision_flash.py": "0" * 64}]
             with patch.object(flash_macos, "ROOT", root), patch.object(flash_macos, "load_upstream") as loader:
                 for entries in invalid:
-                    (build / "manifest.json").write_text(json.dumps({"files": entries}))
+                    (root / "build/manifest.json").write_text(json.dumps({"files": entries}))
                     with self.assertRaises(SystemExit):
                         flash_macos.validate_bundle("install", require_backup=False)
                 loader.assert_not_called()
+
+    def test_install_needs_a_bundle_that_passed_its_tests(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = fixture_bundle(root, "libk630_hid.dylib")
+            manifest = root / "build/manifest.json"
+            loaded = RuntimeError("reached the flasher")
+            with patch.object(flash_macos, "ROOT", root), \
+                    patch.object(flash_macos, "load_upstream", side_effect=loaded):
+                for flag in ({}, {"tests_passed": False}, {"tests_passed": "yes"}):
+                    manifest.write_text(json.dumps({"files": files, **flag}))
+                    with self.assertRaisesRegex(SystemExit, "refusing to install"):
+                        flash_macos.validate_bundle("install")
+                    output = io.StringIO()
+                    with self.assertRaises(RuntimeError), contextlib.redirect_stdout(output):
+                        flash_macos.validate_bundle("restore")
+                    self.assertIn("WARNING", output.getvalue())
+                manifest.write_text(json.dumps({"files": files, "tests_passed": True}))
+                with self.assertRaises(RuntimeError):
+                    flash_macos.validate_bundle("install")
+
+    def test_builder_marks_the_bundle_only_after_the_tests(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            manifest = root / "build/manifest.json"
+            image = root / "build/qmk-8051" / build_firmware.IMAGE
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b"fixture")
+
+            def fresh_bundle(tree):
+                manifest.write_text(json.dumps({"tests_passed": False}))
+
+            for option, failing in (([], "compile_firmware"), ([], "package"), ([], "run"), ([], None),
+                                    (["--package-only"], "package"), (["--package-only"], "run"),
+                                    (["--package-only"], None)):
+                manifest.write_text(json.dumps({"tests_passed": True}))  # an older, good bundle
+                steps = {"compile_firmware": None, "package": fresh_bundle, "run": None}
+                if failing:
+                    steps[failing] = subprocess.CalledProcessError(1, failing)
+                mocks = {name: Mock(side_effect=effect) for name, effect in steps.items()}
+                expected = self.assertRaises(subprocess.CalledProcessError) if failing else contextlib.nullcontext()
+                with self.subTest(failing=failing, option=option), \
+                        patch.multiple(build_firmware, ROOT=root, **mocks), \
+                        patch("sys.argv", ["build_firmware.py", *option]), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with expected:
+                        build_firmware.main()
+                    self.assertEqual(json.loads(manifest.read_text())["tests_passed"], failing is None)
+
+    def test_interrupted_write_keeps_the_old_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            manifest = root / "build/manifest.json"
+            manifest.parent.mkdir()
+            manifest.write_text("old")
+            with patch.object(build_firmware, "ROOT", root), \
+                    patch.object(Path, "replace", side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    build_firmware.write_manifest({})
+            self.assertEqual(manifest.read_text(), "old")
+
+    def test_builder_marks_no_older_image_as_new_after_an_early_failure(self):
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            (tree / ".git").mkdir()
+            image = tree / build_firmware.IMAGE
+            image.write_bytes(b"older image")
+            with patch.object(build_firmware.subprocess, "check_output", return_value="other commit"):
+                with self.assertRaisesRegex(SystemExit, "pinned commit"):
+                    build_firmware.compile_firmware(tree)
+            self.assertFalse(image.exists())
 
     def test_restore_cannot_skip_backup_validation(self):
         with self.assertRaisesRegex(ValueError, "verified backup"):

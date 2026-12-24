@@ -24,9 +24,11 @@ To rebuild the native helpers without another firmware compile, after a successf
 python3 tools/build_firmware.py --package-only
 ```
 
-This updates the local manifest and does not access USB. It does not run the Python tests; run the full suite below yourself, and do not flash if it fails. For a completely fresh build, preserve your backups and move the disposable `build/` directory aside before running the builder. Never store your only recovery copy inside `build/`.
+This updates the local manifest, runs the full test suite and does not access USB. Do not flash if it fails. For a completely fresh build, preserve your backups and move the disposable `build/` directory aside before running the builder. Never store your only recovery copy inside `build/`.
 
 ## Tests
+
+The builder runs the suite and records the result as `tests_passed` in `build/manifest.json`. A run by hand does not change this record, so do not flash if one fails.
 
 After building:
 
@@ -43,8 +45,9 @@ Without a build, the full suite fails because `build/manifest.json` is missing. 
 PYTHONPATH=tools python3 - <<'PY'
 import unittest, test_port
 test_port.PortChecks.setUpClass = lambda: None  # skips loading the bundle
-unittest.main(None, argv='''checks -v -k handler -k keymaps_preserve -k unknown_stock -k local_record
-    -k manifest_rejects -k location_parser test_port test_recovery'''.split())
+port = "test_port.PortChecks."
+unittest.main(None, argv=["checks", "-v", "test_recovery", port + "test_os_switch_handler", port + "test_mac_umlaut_handler",
+                          port + "test_windows_mac_keymaps_preserve_arrows_and_switch_access"])
 PY
 ```
 

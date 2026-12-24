@@ -9,7 +9,7 @@ Before you build, test or change code, read [docs/development.md](docs/developme
 - **Do not access USB unless the user clearly asks for it in this task.** The keyboard may be in use, and it may be the only one. A request to build, test or edit docs is not a request to access USB.
 - **Never add `--send` on your own.** `flash_macos.py install --send` erases the boot marker. The keyboard cannot type again until a flash succeeds. Ask right before you run it, and check that the user has a second keyboard.
 - Do not tell the user to hold Esc while connecting the keyboard, or to press a VIA **Reset** key, except as a step of a planned flash. Both erase the boot marker.
-- Do not flash after a failed build or test. `build/` can still hold a bundle that passes the hash checks.
+- Do not flash after a failed build or test. `build/` can still hold a bundle that passes the hash checks. `flash_macos.py install` refuses after a failed run of `build_firmware.py`, but it does not know about tests you run yourself, and `restore` only prints a warning. Never edit `tests_passed` in `build/manifest.json` to get around this.
 - Never weaken or bypass a check: bootloader fingerprint, ROM matrix, hashes, flash limits, Esc row 1, USB location. A failed check means stop.
 - Never make a safety warning in the docs weaker, and never remove one.
 - Do not claim that something works on hardware unless the user tested it. [docs/validation.md](docs/validation.md) holds the hardware record.
